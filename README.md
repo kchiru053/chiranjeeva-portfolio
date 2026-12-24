@@ -7,7 +7,7 @@ Every section is an episode and every project is an "Original". Not affiliated w
 chiranjeeva-portfolio/
 ├── backend/                         Spring Boot 3.3 (Maven)
 │   ├── src/main/java/…/api          GET /api/portfolio, /api/health, admin endpoints
-│   ├── src/main/java/…/contact      POST /api/contact (validation, rate limit, H2 storage, optional email)
+│   ├── src/main/java/…/contact      POST /api/contact (validation, rate limit, H2 storage, optional Resend email)
 │   └── src/main/resources
 │       ├── portfolio.json           the content the API serves (generated from portfolio.ts)
 │       └── static/                  the built React site (already included)
@@ -25,7 +25,7 @@ cd backend
 mvn spring-boot:run
 ```
 
-Open http://localhost:8080. The React build is already in `backend/src/main/resources/static`, so no Node is needed to run it.
+Open http://localhost:8080. The React build is already in `backend/src/main/resources/static`, so no Node is needed to run the site.
 
 **Developing the frontend** (hot reload, needs Node 18+): keep the backend running, then
 
@@ -73,29 +73,29 @@ Your phone number is on the resume PDF but deliberately **not** shown on the sit
 | Endpoint | What it does |
 | --- | --- |
 | `GET /api/portfolio` | the portfolio content as JSON |
-| `POST /api/contact` | `{name, email, message}` → validated, rate-limited (5/hour/IP), honeypot-protected, saved to the database, optionally emailed |
+| `POST /api/contact` | `{name, email, message}` → validated, rate-limited (5/hour/IP), honeypot-protected, saved to the database, then notification email queued asynchronously |
 | `GET /api/admin/messages` | list contact messages — header `X-Admin-Key` |
 | `DELETE /api/admin/messages/{id}` | delete one — header `X-Admin-Key` |
 | `GET /api/health` | `{"status":"ok"}` |
 
 Messages are stored in an H2 file database in `backend/data/`. Back that folder up (or mount it as a volume) if you deploy.
 
-### Optional configuration (environment variables)
+### Email notifications with Resend
+
+The contact form saves messages first and sends notification emails asynchronously through the Resend HTTPS API. This avoids depending on outbound SMTP, which may be blocked by the hosting provider, and prevents email delays from holding the browser request open.
+
+Set these Railway service variables:
 
 | Variable | Purpose |
 | --- | --- |
-| `ADMIN_KEY` | enables the admin endpoints (disabled while unset). Use a long random value and HTTPS. |
-| `CONTACT_NOTIFY_TO` | your email address; each new message is emailed to it |
-| `CONTACT_FROM` | sender address for those emails |
-| `SPRING_MAIL_HOST`, `SPRING_MAIL_PORT`, `SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD` | SMTP server (for Gmail: `smtp.gmail.com`, `587`, an app password, plus `SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH=true` and `SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE=true`) |
-| `PORTFOLIO_DATA_FILE` | serve content from this file instead of the bundled one |
+| `RESEND_API_KEY` | API key created in your Resend dashboard (keep it secret; never commit it) |
+| `RESEND_FROM` | Sender identity on a domain verified in Resend, e.g. `Portfolio <contact@your-verified-domain.com>` |
+| `CONTACT_NOTIFY_TO` | Inbox that receives portfolio messages, e.g. your Gmail address |
+| `ADMIN_KEY` | Enables admin endpoints; use a long random value and HTTPS |
+| `PORTFOLIO_DATA_FILE` | Optional path to external portfolio JSON |
 | `PORT` | HTTP port (default 8080) |
 
-Without mail settings the contact form still works — messages just wait in the database.
-
-```bash
-curl -H "X-Admin-Key: $ADMIN_KEY" http://localhost:8080/api/admin/messages
-```
+Resend requires a verified sender domain for production sending. For initial testing, its onboarding sender is limited to the account owner's verified recipient address. Do not put the API key in GitHub or the frontend.
 
 ## Deploying
 
